@@ -43,7 +43,14 @@ class LogoError(ValueError):
 
 
 def _has_control_chars(value: str) -> bool:
-    return any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value)
+    # C0/DEL 制御文字に加え、XML で使えない U+FFFE・U+FFFF と、
+    # UTF-8 化できない単独サロゲートも不正な文字として弾く。
+    return any(
+        ord(ch) < 0x20 or ord(ch) == 0x7F
+        or ord(ch) in (0xFFFE, 0xFFFF)
+        or 0xD800 <= ord(ch) <= 0xDFFF
+        for ch in value
+    )
 
 
 def _require_str(data: dict, key: str, default: str | None = None) -> str:
@@ -83,13 +90,13 @@ def validate_spec(data) -> dict:
     if len(brand) > 30:
         raise LogoError("brand は 30 文字以内である必要があります")
     if _has_control_chars(brand):
-        raise LogoError("brand に制御文字を含めることはできません")
+        raise LogoError("brand に制御文字などの不正な文字を含めることはできません")
 
     tagline = _require_str(data, "tagline", "")
     if len(tagline) > 60:
         raise LogoError("tagline は 60 文字以内である必要があります")
     if _has_control_chars(tagline):
-        raise LogoError("tagline に制御文字を含めることはできません")
+        raise LogoError("tagline に制御文字などの不正な文字を含めることはできません")
 
     shape = _require_str(data, "shape", "circle")
     if shape not in SHAPES:

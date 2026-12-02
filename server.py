@@ -20,15 +20,29 @@ MAX_BODY = 256 * 1024  # 256KB
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+# 静的配信は画面に必要なファイルだけに絞る（リポジトリ全体は配信しない）。
+ALLOWED_STATIC = {"/", "/index.html"}
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=HERE, **kwargs)
+
+    def send_head(self):
+        path = urlparse(self.path).path
+        if path not in ALLOWED_STATIC:
+            self.send_error(404, "not found")
+            return None
+        if path == "/":
+            self.path = "/index.html"
+        return super().send_head()
 
     def log_message(self, format, *args):  # noqa: A002 - 標準のシグネチャ
         pass
 
     def _send_json(self, status: int, payload: dict) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        # エラー文に単独サロゲート等が混ざっても応答自体が落ちないようにする
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8", "backslashreplace")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -65,18 +79,20 @@ class Handler(SimpleHTTPRequestHandler):
         raw = self.rfile.read(size)
         try:
             data = json.loads(raw.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError) as exc:
+        except (ValueError, UnicodeDecodeError, RecursionError) as exc:
             self._send_json(400, {"error": f"JSON が不正です: {exc}"})
             return
 
         try:
             spec = validate_spec(data)
             svg = build_svg(spec)
+            body = svg.encode("utf-8")
         except LogoError as exc:
             self._send_json(400, {"error": str(exc)})
             return
-
-        body = svg.encode("utf-8")
+        except (UnicodeEncodeError, RecursionError) as exc:
+            self._send_json(400, {"error": f"入力が不正です: {exc}"})
+            return
         self.send_response(200)
         self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
         self.send_header("Content-Disposition", 'attachment; filename="logo.svg"')

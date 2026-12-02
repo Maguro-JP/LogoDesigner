@@ -14,7 +14,7 @@
   aside { width: 340px; flex-shrink: 0; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; }
   section.preview { flex: 1; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; min-width: 0; }
   label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
-  input[type="text"], select { width: 100%; padding: 8px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px; }
+  input[type="text"], input[type="number"], select { width: 100%; padding: 8px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px; }
   input[type="color"] { width: 100%; height: 36px; padding: 2px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .check { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; font-weight: 400; }
@@ -98,12 +98,8 @@
     </div>
     <label class="check"><input type="checkbox" id="transparentBg"> 背景を透明にする</label>
 
-    <label for="size">サイズ（px）</label>
-    <select id="size">
-      <option value="256">256</option>
-      <option value="512" selected>512</option>
-      <option value="1024">1024</option>
-    </select>
+    <label for="size">サイズ（px・128〜2048）</label>
+    <input type="number" id="size" min="128" max="2048" step="1" value="512">
 
     <label>プリセット</label>
     <div class="presets">
@@ -317,6 +313,7 @@ function update() {
   if (!spec.brand) { setStatus("ブランド名を入力してください。"); return; }
   if (spec.brand.length > 30) { setStatus("ブランド名は30文字以内にしてください。"); return; }
   if (spec.tagline.length > 60) { setStatus("タグラインは60文字以内にしてください。"); return; }
+  if (!Number.isInteger(spec.size) || spec.size < 128 || spec.size > 2048) { setStatus("サイズは128から2048の整数にしてください。"); return; }
   try {
     $("preview").innerHTML = buildSvg(spec);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(spec));

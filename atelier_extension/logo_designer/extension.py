@@ -142,7 +142,11 @@ class LogoDialog(QDialog):
             return
         path, _ = QFileDialog.getSaveFileName(self, "SVGで保存", "logo.svg", "SVG (*.svg)")
         if path:
-            Path(path).write_text(svg, encoding="utf-8")
+            try:
+                Path(path).write_text(svg, encoding="utf-8")
+            except Exception as e:   # noqa: BLE001  保存失敗を利用者に伝える
+                QMessageBox.warning(self, "保存できません", str(e))
+                return
 
     def _save_png(self):
         try:
@@ -153,13 +157,19 @@ class LogoDialog(QDialog):
             return
         path, _ = QFileDialog.getSaveFileName(self, "PNGで保存", "logo.png", "PNG (*.png)")
         if path:
-            renderer = QSvgRenderer(svg.encode("utf-8"))
-            img = QImage(size, size, QImage.Format_ARGB32)
-            img.fill(Qt.transparent)
-            p = QPainter(img)
-            renderer.render(p)
-            p.end()
-            img.save(path, "PNG")
+            try:
+                renderer = QSvgRenderer(svg.encode("utf-8"))
+                img = QImage(size, size, QImage.Format_ARGB32)
+                img.fill(Qt.transparent)
+                p = QPainter(img)
+                renderer.render(p)
+                p.end()
+                saved = img.save(path, "PNG")
+            except Exception as e:   # noqa: BLE001  保存失敗を利用者に伝える
+                QMessageBox.warning(self, "保存できません", str(e))
+                return
+            if not saved:
+                QMessageBox.warning(self, "保存できません", "PNG の保存に失敗しました")
 
 
 class LogoExtension:
