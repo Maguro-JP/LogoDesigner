@@ -40,10 +40,10 @@
 <main>
   <aside aria-label="設定パネル">
     <label for="brand">ブランド名（必須・30文字以内）</label>
-    <input type="text" id="brand" maxlength="30" value="Maguro" placeholder="例：Maguro">
+    <input type="text" id="brand" value="Maguro" placeholder="例：Maguro">
 
     <label for="tagline">タグライン（任意・60文字以内）</label>
-    <input type="text" id="tagline" maxlength="60" value="" placeholder="例：つくる、たのしむ。">
+    <input type="text" id="tagline" value="" placeholder="例：つくる、たのしむ。">
 
     <div class="row">
       <div>
@@ -146,6 +146,17 @@ const DEFAULTS = {
   text_color: "#111827", background: "#ffffff", layout: "icon-top", size: 512
 };
 
+// 文字数は Python 版（len）のコードポイント数に合わせる。String.length や
+// input の maxlength は UTF-16 単位で数え、絵文字で食い違うため使わない。
+function cpLen(s) { return [...String(s)].length; }
+function fitAttrs(text, fontSize, maxWidth) {
+  // logo_core.py の _fit_attrs と同じ式: 1文字あたり最大 fontSize と見積もり、
+  // 超える場合だけ textLength で maxWidth に収める。
+  if (text && cpLen(text) * fontSize > maxWidth) {
+    return ' textLength="' + num(maxWidth) + '" lengthAdjust="spacingAndGlyphs"';
+  }
+  return "";
+}
 function escapeXml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -156,7 +167,7 @@ function num(v) {
 function initials(brand) {
   const words = String(brand).trim().split(/\s+/);
   if (!words.length || !words[0]) return "";
-  const first = words[0][0];
+  const first = [...words[0]][0];
   if (!/[A-Za-z]/.test(first)) return first;
   const letters = [];
   if (words.length >= 2) {
@@ -228,7 +239,7 @@ function shapeElements(shape, cx, cy, r, style, primary, accent) {
 }
 function initialsText(cx, cy, r, init, spec) {
   const fill = spec.style === "minimal" ? spec.primary : "#ffffff";
-  const fs = init.length === 1 ? r * 0.9 : r * 0.7;
+  const fs = cpLen(init) === 1 ? r * 0.9 : r * 0.7;
   return '<text x="' + num(cx) + '" y="' + num(cy) + '" text-anchor="middle" dominant-baseline="central" ' +
     'font-family="system-ui, sans-serif" font-size="' + num(fs) + '" font-weight="700" fill="' + fill + '">' +
     escapeXml(init) + '</text>';
@@ -248,22 +259,22 @@ function buildSvg(spec) {
     cx = size / 2; cy = size * 0.28; r = size * 0.22;
     parts.push(...shapeElements(spec.shape, cx, cy, r, spec.style, spec.primary, spec.accent));
     parts.push(initialsText(cx, cy, r, init, spec));
-    parts.push('<text x="' + num(size / 2) + '" y="' + num(size * 0.64) + '" text-anchor="middle" font-family="system-ui, sans-serif" font-size="' + num(size * 0.10) + '" font-weight="700" fill="' + spec.text_color + '">' + brand + '</text>');
-    if (tagline) parts.push('<text x="' + num(size / 2) + '" y="' + num(size * 0.75) + '" text-anchor="middle" font-family="system-ui, sans-serif" font-size="' + num(size * 0.05) + '" fill="' + spec.text_color + '" opacity="0.7">' + tagline + '</text>');
+    parts.push('<text x="' + num(size / 2) + '" y="' + num(size * 0.64) + '" text-anchor="middle" font-family="system-ui, sans-serif" font-size="' + num(size * 0.10) + '" font-weight="700" fill="' + spec.text_color + '"' + fitAttrs(spec.brand, size * 0.10, size * 0.92) + '>' + brand + '</text>');
+    if (tagline) parts.push('<text x="' + num(size / 2) + '" y="' + num(size * 0.75) + '" text-anchor="middle" font-family="system-ui, sans-serif" font-size="' + num(size * 0.05) + '" fill="' + spec.text_color + '" opacity="0.7"' + fitAttrs(spec.tagline, size * 0.05, size * 0.92) + '>' + tagline + '</text>');
   } else if (spec.layout === "icon-left") {
     cx = size * 0.22; cy = size / 2; r = size * 0.18;
     parts.push(...shapeElements(spec.shape, cx, cy, r, spec.style, spec.primary, spec.accent));
     parts.push(initialsText(cx, cy, r, init, spec));
     const tx = size * 0.45;
-    parts.push('<text x="' + num(tx) + '" y="' + num(size * 0.48) + '" font-family="system-ui, sans-serif" font-size="' + num(size * 0.11) + '" font-weight="700" fill="' + spec.text_color + '">' + brand + '</text>');
-    if (tagline) parts.push('<text x="' + num(tx) + '" y="' + num(size * 0.61) + '" font-family="system-ui, sans-serif" font-size="' + num(size * 0.05) + '" fill="' + spec.text_color + '" opacity="0.7">' + tagline + '</text>');
+    parts.push('<text x="' + num(tx) + '" y="' + num(size * 0.48) + '" font-family="system-ui, sans-serif" font-size="' + num(size * 0.11) + '" font-weight="700" fill="' + spec.text_color + '"' + fitAttrs(spec.brand, size * 0.11, size - tx - size * 0.04) + '>' + brand + '</text>');
+    if (tagline) parts.push('<text x="' + num(tx) + '" y="' + num(size * 0.61) + '" font-family="system-ui, sans-serif" font-size="' + num(size * 0.05) + '" fill="' + spec.text_color + '" opacity="0.7"' + fitAttrs(spec.tagline, size * 0.05, size - tx - size * 0.04) + '>' + tagline + '</text>');
   } else if (spec.layout === "icon-only") {
     cx = size / 2; cy = size / 2; r = size * 0.32;
     parts.push(...shapeElements(spec.shape, cx, cy, r, spec.style, spec.primary, spec.accent));
     parts.push(initialsText(cx, cy, r, init, spec));
   } else { // text-only
-    parts.push('<text x="' + num(size / 2) + '" y="' + num(size * 0.48) + '" text-anchor="middle" font-family="system-ui, sans-serif" font-size="' + num(size * 0.13) + '" font-weight="700" fill="' + spec.text_color + '">' + brand + '</text>');
-    if (tagline) parts.push('<text x="' + num(size / 2) + '" y="' + num(size * 0.61) + '" text-anchor="middle" font-family="system-ui, sans-serif" font-size="' + num(size * 0.05) + '" fill="' + spec.text_color + '" opacity="0.7">' + tagline + '</text>');
+    parts.push('<text x="' + num(size / 2) + '" y="' + num(size * 0.48) + '" text-anchor="middle" font-family="system-ui, sans-serif" font-size="' + num(size * 0.13) + '" font-weight="700" fill="' + spec.text_color + '"' + fitAttrs(spec.brand, size * 0.13, size * 0.92) + '>' + brand + '</text>');
+    if (tagline) parts.push('<text x="' + num(size / 2) + '" y="' + num(size * 0.61) + '" text-anchor="middle" font-family="system-ui, sans-serif" font-size="' + num(size * 0.05) + '" fill="' + spec.text_color + '" opacity="0.7"' + fitAttrs(spec.tagline, size * 0.05, size * 0.92) + '>' + tagline + '</text>');
   }
   if (spec.layout !== "text-only" && spec.style === "geometric") {
     if (spec.layout === "icon-top") { cx = size / 2; cy = size * 0.28; r = size * 0.22; }
@@ -311,8 +322,8 @@ function applySpec(spec) {
 function update() {
   const spec = collectSpec();
   if (!spec.brand) { setStatus("ブランド名を入力してください。"); return; }
-  if (spec.brand.length > 30) { setStatus("ブランド名は30文字以内にしてください。"); return; }
-  if (spec.tagline.length > 60) { setStatus("タグラインは60文字以内にしてください。"); return; }
+  if (cpLen(spec.brand) > 30) { setStatus("ブランド名は30文字以内にしてください。"); return; }
+  if (cpLen(spec.tagline) > 60) { setStatus("タグラインは60文字以内にしてください。"); return; }
   if (!Number.isInteger(spec.size) || spec.size < 128 || spec.size > 2048) { setStatus("サイズは128から2048の整数にしてください。"); return; }
   try {
     $("preview").innerHTML = buildSvg(spec);

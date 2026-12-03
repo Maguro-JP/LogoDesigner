@@ -225,5 +225,183 @@ class TestExtensionSaveFailure(unittest.TestCase):
         self.assertTrue(warnings, "PNG 保存失敗（img.save=False）が無言になっている")
 
 
+# --- E: #6 上限いっぱいの文字がキャンバスからはみ出す / #7 文字数の数え方 ---
+import re as _re
+import shutil as _shutil
+import subprocess as _subprocess
+import xml.etree.ElementTree as _ET
+
+from logo_core import build_svg as _build_svg
+
+_SVG_NS = {"s": "http://www.w3.org/2000/svg"}
+
+
+def _long_text_elements(svg, size):
+    """brand / tagline の <text> のうち、推定幅が収まる範囲を超えるものを返す。
+
+    推定幅は Python / JS 双方の実装と同じ「1文字あたり最大 font-size」とする
+    保守的な見積もり。返り値は (要素, 収まる上限幅) のリスト。
+    """
+    root = _ET.fromstring(svg)
+    over = []
+    for el in root.findall(".//s:text", _SVG_NS):
+        text = el.text or ""
+        if not text:
+            continue
+        fs = float(el.get("font-size"))
+        x = float(el.get("x"))
+        if el.get("text-anchor") == "middle":
+            limit = size * 0.95
+        else:  # 左寄せ（icon-left）: x から右端まで
+            limit = size - x
+        if len(text) * fs > limit:
+            over.append((el, limit))
+    return over
+
+
+class TestTextFitsCanvas(unittest.TestCase):
+    """#6: 上限文字数でも brand / tagline がキャンバス幅に収まること。"""
+
+    def test_max_length_text_fits_all_layouts(self):
+        for layout in ("icon-top", "icon-left", "text-only"):
+            with self.subTest(layout=layout):
+                svg = _build_svg({
+                    "brand": "W" * 30, "tagline": "x" * 60,
+                    "size": 512, "layout": layout,
+                })
+                over = _long_text_elements(svg, 512)
+                self.assertTrue(over, "上限文字数のテキストが検出できない")
+                for el, limit in over:
+                    tl = el.get("textLength")
+                    self.assertIsNotNone(
+                        tl, f"{layout}: 推定幅を超えるテキストに textLength が無い: {el.text[:10]}")
+                    self.assertLessEqual(float(tl), limit,
+                                         f"{layout}: textLength={tl} が上限 {limit} を超える")
+
+    def test_max_length_fullwidth_text_fits(self):
+        svg = _build_svg({
+            "brand": "あ" * 30, "tagline": "い" * 60, "size": 512, "layout": "icon-top",
+        })
+        for el, limit in _long_text_elements(svg, 512):
+            self.assertIsNotNone(el.get("textLength"))
+            self.assertLessEqual(float(el.get("textLength")), limit)
+
+    def test_short_text_is_not_distorted(self):
+        # 短い文字に textLength を付けると引き伸ばされてしまうので付けない。
+        svg = _build_svg({"brand": "Maguro", "tagline": "hi", "size": 512})
+        for el in _ET.fromstring(svg).findall(".//s:text", _SVG_NS):
+            if (el.text or "") in ("Maguro", "hi"):
+                self.assertIsNone(el.get("textLength"))
+
+
+_JS_HARNESS = r"""
+const fs = require("fs");
+const html = fs.readFileSync(process.argv[1], "utf8");
+const script = html.split("<script>")[1].split("</script>")[0];
+
+class El {
+  constructor(id) {
+    this.id = id; this.value = ""; this.checked = false; this.disabled = false;
+    this.textContent = ""; this.innerHTML = ""; this.files = [];
+  }
+  addEventListener() {}
+}
+const els = {};
+const getEl = id => (els[id] = els[id] || new El(id));
+// 既定値（index.html の初期値と同じ）
+getEl("brand").value = "Maguro"; getEl("tagline").value = "";
+getEl("shape").value = "circle"; getEl("style").value = "monogram";
+getEl("layout").value = "icon-top"; getEl("primary").value = "#2563eb";
+getEl("accent").value = "#f59e0b"; getEl("background").value = "#ffffff";
+getEl("textColor").value = "#111827"; getEl("size").value = "512";
+global.document = {
+  getElementById: getEl,
+  querySelectorAll: () => [],
+  createElement: () => new El("tmp"),
+  body: { appendChild() {} },
+};
+global.localStorage = { getItem: () => null, setItem: () => {} };
+global.URL = { createObjectURL: () => "blob:x", revokeObjectURL: () => {} };
+
+require("vm").runInThisContext(script);
+
+const out = {};
+// #7: 絵文字16個（コードポイント16 / UTF-16 32単位）は Python と同じく通ること
+getEl("brand").value = "😀".repeat(16);
+getEl("preview").innerHTML = "";
+update();
+out.emoji16_status = getEl("status").textContent;
+out.emoji16_preview_has_svg = getEl("preview").innerHTML.includes("<svg");
+// 絵文字31個はコードポイントでも上限超えでエラーになること
+getEl("brand").value = "😀".repeat(31);
+update();
+out.emoji31_status = getEl("status").textContent;
+// 絵文字 brand のイニシャルが孤立サロゲートでなく絵文字そのものになること
+out.emoji_initials = initials("😀abc");
+// #6: JS 版でも上限文字が textLength で収まること
+getEl("brand").value = "W".repeat(30);
+getEl("tagline").value = "x".repeat(60);
+getEl("layout").value = "text-only";
+out.svg_textonly = buildSvg(collectSpec());
+getEl("layout").value = "icon-left";
+out.svg_iconleft = buildSvg(collectSpec());
+getEl("layout").value = "icon-top";
+out.svg_icontop = buildSvg(collectSpec());
+// 短い文字には textLength を付けないこと
+getEl("brand").value = "Maguro"; getEl("tagline").value = "hi";
+out.svg_short = buildSvg(collectSpec());
+console.log(JSON.stringify(out));
+"""
+
+
+@unittest.skipUnless(_shutil.which("node"), "node が無い環境では JS 版を検証できない")
+class TestJsParity(unittest.TestCase):
+    """#6 / #7 の JS 版（index.html）: Python 版と同じ数え方・同じ収め方。"""
+
+    @classmethod
+    def setUpClass(cls):
+        proc = _subprocess.run(
+            ["node", "-e", _JS_HARNESS, str(ROOT / "index.html")],
+            capture_output=True, text=True, timeout=60)
+        if proc.returncode != 0:
+            raise AssertionError(f"node ハーネスが失敗: {proc.stderr[:500]}")
+        import json as _json
+        cls.out = _json.loads(proc.stdout.strip().splitlines()[-1])
+
+    def test_js_counts_code_points_not_utf16(self):
+        self.assertIn("更新しました", self.out["emoji16_status"],
+                      f"絵文字16個が JS で拒否されている: {self.out['emoji16_status']}")
+        self.assertTrue(self.out["emoji16_preview_has_svg"])
+        self.assertIn("30文字以内", self.out["emoji31_status"],
+                      f"絵文字31個が JS で通ってしまう: {self.out['emoji31_status']}")
+
+    def test_js_emoji_initials_not_lone_surrogate(self):
+        self.assertEqual(self.out["emoji_initials"], "😀")
+
+    def test_js_max_length_text_fits(self):
+        for key in ("svg_textonly", "svg_iconleft", "svg_icontop"):
+            with self.subTest(key=key):
+                over = _long_text_elements(self.out[key], 512)
+                self.assertTrue(over, f"{key}: 上限文字数のテキストが検出できない")
+                for el, limit in over:
+                    tl = el.get("textLength")
+                    self.assertIsNotNone(tl, f"{key}: textLength が無い")
+                    self.assertLessEqual(float(tl), limit)
+
+    def test_js_short_text_is_not_distorted(self):
+        for el in _ET.fromstring(self.out["svg_short"]).findall(".//s:text", _SVG_NS):
+            if (el.text or "") in ("Maguro", "hi"):
+                self.assertIsNone(el.get("textLength"))
+
+    def test_js_inputs_do_not_cap_by_utf16_maxlength(self):
+        # maxlength は UTF-16 単位で数えるため、コードポイント統一と両立しない。
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        for field in ("brand", "tagline"):
+            tag = _re.search(r'<input[^>]*id="%s"[^>]*>' % field, html)
+            self.assertIsNotNone(tag)
+            self.assertNotIn("maxlength", tag.group(0),
+                             f"{field} に maxlength が残っている")
+
+
 if __name__ == "__main__":
     unittest.main()

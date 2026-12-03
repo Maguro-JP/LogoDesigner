@@ -171,6 +171,20 @@ def initials(brand: str) -> str:
     return "".join(letters) if letters else first.upper()
 
 
+def _fit_attrs(text: str, font_size: float, max_width: float) -> str:
+    """文字が収まる範囲を超えそうな場合に、幅に収める SVG 属性を返す。
+
+    実際の文字幅はフォント依存でここでは測れないため、1文字あたり最大で
+    font_size ぶん進むと保守的に見積もる。その見積もりが max_width を
+    超える場合だけ textLength で max_width に圧縮する（短い文字は
+    引き伸ばさないよう何も付けない）。JS 版（index.html）も同じ式。
+    """
+    if text and len(text) * font_size > max_width:
+        return (f' textLength="{_num(max_width)}"'
+                f' lengthAdjust="spacingAndGlyphs"')
+    return ""
+
+
 def _num(value: float) -> str:
     """SVG 用の数値を短く整形する（整数は整数のまま）。"""
     rounded = round(float(value), 2)
@@ -271,12 +285,14 @@ def build_svg(spec) -> str:
         parts.append(
             f'<text x="{_num(size / 2)}" y="{_num(size * 0.64)}" text-anchor="middle" '
             f'font-family="system-ui, sans-serif" font-size="{_num(size * 0.10)}" '
-            f'font-weight="700" fill="{s["text_color"]}">{brand}</text>')
+            f'font-weight="700" fill="{s["text_color"]}"'
+            f'{_fit_attrs(s["brand"], size * 0.10, size * 0.92)}>{brand}</text>')
         if tagline:
             parts.append(
                 f'<text x="{_num(size / 2)}" y="{_num(size * 0.75)}" text-anchor="middle" '
                 f'font-family="system-ui, sans-serif" font-size="{_num(size * 0.05)}" '
-                f'fill="{s["text_color"]}" opacity="0.7">{tagline}</text>')
+                f'fill="{s["text_color"]}" opacity="0.7"'
+                f'{_fit_attrs(s["tagline"], size * 0.05, size * 0.92)}>{tagline}</text>')
     elif layout == "icon-left":
         cx, cy, r = size * 0.22, size / 2, size * 0.18
         parts.extend(_shape_elements(s["shape"], cx, cy, r, s["style"], s["primary"], s["accent"]))
@@ -285,12 +301,14 @@ def build_svg(spec) -> str:
         parts.append(
             f'<text x="{_num(tx)}" y="{_num(size * 0.48)}" '
             f'font-family="system-ui, sans-serif" font-size="{_num(size * 0.11)}" '
-            f'font-weight="700" fill="{s["text_color"]}">{brand}</text>')
+            f'font-weight="700" fill="{s["text_color"]}"'
+            f'{_fit_attrs(s["brand"], size * 0.11, size - tx - size * 0.04)}>{brand}</text>')
         if tagline:
             parts.append(
                 f'<text x="{_num(tx)}" y="{_num(size * 0.61)}" '
                 f'font-family="system-ui, sans-serif" font-size="{_num(size * 0.05)}" '
-                f'fill="{s["text_color"]}" opacity="0.7">{tagline}</text>')
+                f'fill="{s["text_color"]}" opacity="0.7"'
+                f'{_fit_attrs(s["tagline"], size * 0.05, size - tx - size * 0.04)}>{tagline}</text>')
     elif layout == "icon-only":
         cx, cy, r = size / 2, size / 2, size * 0.32
         parts.extend(_shape_elements(s["shape"], cx, cy, r, s["style"], s["primary"], s["accent"]))
@@ -299,12 +317,14 @@ def build_svg(spec) -> str:
         parts.append(
             f'<text x="{_num(size / 2)}" y="{_num(size * 0.48)}" text-anchor="middle" '
             f'font-family="system-ui, sans-serif" font-size="{_num(size * 0.13)}" '
-            f'font-weight="700" fill="{s["text_color"]}">{brand}</text>')
+            f'font-weight="700" fill="{s["text_color"]}"'
+            f'{_fit_attrs(s["brand"], size * 0.13, size * 0.92)}>{brand}</text>')
         if tagline:
             parts.append(
                 f'<text x="{_num(size / 2)}" y="{_num(size * 0.61)}" text-anchor="middle" '
                 f'font-family="system-ui, sans-serif" font-size="{_num(size * 0.05)}" '
-                f'fill="{s["text_color"]}" opacity="0.7">{tagline}</text>')
+                f'fill="{s["text_color"]}" opacity="0.7"'
+                f'{_fit_attrs(s["tagline"], size * 0.05, size * 0.92)}>{tagline}</text>')
     else:  # validate_spec 経由では到達しない
         raise LogoError(f"layout が不明です: {layout!r}")
 
