@@ -302,7 +302,7 @@ function collectSpec() {
     text_color: $("textColor").value,
     background: $("transparentBg").checked ? "transparent" : $("background").value,
     layout: $("layout").value,
-    size: parseInt($("size").value, 10)
+    size: Number($("size").value)
   };
 }
 function applySpec(spec) {
@@ -319,16 +319,29 @@ function applySpec(spec) {
   $("size").value = String(spec.size || 512);
   $("background").disabled = $("transparentBg").checked;
 }
-function update() {
+function inputError(spec) {
+  if (typeof spec.brand !== "string" || !spec.brand.trim()) return "ブランド名を入力してください。";
+  if (cpLen(spec.brand.trim()) > 30) return "ブランド名は30文字以内にしてください。";
+  if (typeof spec.tagline !== "string" || cpLen(spec.tagline) > 60) return "タグラインは60文字以内にしてください。";
+  if (!Number.isInteger(spec.size) || spec.size < 128 || spec.size > 2048) return "サイズは128から2048の整数にしてください。";
+  return null;
+}
+function validFormSpec() {
   const spec = collectSpec();
-  if (!spec.brand) { setStatus("ブランド名を入力してください。"); return; }
-  if (cpLen(spec.brand) > 30) { setStatus("ブランド名は30文字以内にしてください。"); return; }
-  if (cpLen(spec.tagline) > 60) { setStatus("タグラインは60文字以内にしてください。"); return; }
-  if (!Number.isInteger(spec.size) || spec.size < 128 || spec.size > 2048) { setStatus("サイズは128から2048の整数にしてください。"); return; }
+  const error = inputError(spec);
+  if (!error) return spec;
+  $("preview").innerHTML = "";
+  setStatus(error);
+  return null;
+}
+function update() {
+  const spec = validFormSpec();
+  if (!spec) return;
   try {
     $("preview").innerHTML = buildSvg(spec);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(spec));
     setStatus("プレビューを更新しました。");
+    return true;
   } catch (e) {
     setStatus("プレビューを作れませんでした: " + e.message);
   }
@@ -356,14 +369,13 @@ document.querySelectorAll("[data-preset]").forEach(btn => {
     $("shape").value = p.shape;
     $("primary").value = p.primary;
     $("accent").value = p.accent;
-    update();
-    setStatus("プリセット「" + btn.textContent + "」を適用しました。");
+    if (update()) setStatus("プリセット「" + btn.textContent + "」を適用しました。");
   });
 });
 
 $("saveSvg").addEventListener("click", async () => {
-  const spec = collectSpec();
-  if (!spec.brand) { setStatus("ブランド名を入力してください。"); return; }
+  const spec = validFormSpec();
+  if (!spec) return;
   try {
     const res = await fetch("/api/logo?format=svg", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -383,8 +395,8 @@ $("saveSvg").addEventListener("click", async () => {
 });
 
 $("exportPng").addEventListener("click", () => {
-  const spec = collectSpec();
-  if (!spec.brand) { setStatus("ブランド名を入力してください。"); return; }
+  const spec = validFormSpec();
+  if (!spec) return;
   const svg = buildSvg(spec);
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
   const img = new Image();
@@ -404,7 +416,8 @@ $("exportPng").addEventListener("click", () => {
 });
 
 $("saveJson").addEventListener("click", () => {
-  const spec = collectSpec();
+  const spec = validFormSpec();
+  if (!spec) return;
   download(new Blob([JSON.stringify(spec, null, 2)], { type: "application/json" }), "logo.json");
   setStatus("JSON を保存しました。");
 });
@@ -414,8 +427,12 @@ $("loadJson").addEventListener("change", async (e) => {
   if (!file) return;
   try {
     const spec = JSON.parse(await file.text());
+    if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw new Error("ロゴの設定を選んでください。");
     if (spec.format && spec.format !== FORMAT) throw new Error("format が logodesigner.logo.v1 ではありません");
-    applySpec(Object.assign({}, DEFAULTS, spec));
+    const next = { ...DEFAULTS, ...spec };
+    const error = inputError(next);
+    if (error) throw new Error(error);
+    applySpec(next);
     update();
     setStatus("JSON を読み込みました。");
   } catch (err) {
@@ -425,8 +442,8 @@ $("loadJson").addEventListener("change", async (e) => {
 });
 
 $("copySvg").addEventListener("click", async () => {
-  const spec = collectSpec();
-  if (!spec.brand) { setStatus("ブランド名を入力してください。"); return; }
+  const spec = validFormSpec();
+  if (!spec) return;
   try {
     await navigator.clipboard.writeText(buildSvg(spec));
     setStatus("SVG をコピーしました。");
