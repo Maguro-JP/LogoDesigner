@@ -8,7 +8,6 @@ extension.json と一緒に置かれ、本体の窓に「ロゴデザイン」�
 from __future__ import annotations
 
 import importlib.util
-import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -33,12 +32,18 @@ def load_core():
     candidates = [here.parent / "logo_core.py",              # パッケージの中（AtelIer 同梱のとき）
                   here.parents[1] / "logo_core.py",          # 拡張の置き場 / atelier_extension の直下
                   here.parents[2] / "logo_core.py"]          # リポジトリの根
+    last_error: Exception | None = None
     for path in candidates:
         if path.is_file():
-            spec = importlib.util.spec_from_file_location("logo_designer_core", path)
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            return mod
+            try:
+                spec = importlib.util.spec_from_file_location("logo_designer_core", path)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                return mod
+            except Exception as e:  # noqa: BLE001  壊れた候補で諦めず、次の候補を試す
+                last_error = e
+    if last_error is not None:
+        raise ImportError(f"logo_core.py を読み込めませんでした: {last_error}") from last_error
     raise ImportError("logo_core.py が見つかりません")
 
 
@@ -125,8 +130,12 @@ class LogoDialog(QDialog):
             self.status.setText(str(e))
             self.preview.setPixmap(QPixmap())
             return
-        self.status.setText("")
         renderer = QSvgRenderer(svg.encode("utf-8"))
+        if not renderer.isValid():
+            self.status.setText("プレビューを作れませんでした")
+            self.preview.setPixmap(QPixmap())
+            return
+        self.status.setText("")
         pix = QPixmap(320, 320)
         pix.fill(Qt.transparent)
         p = QPainter(pix)
@@ -172,6 +181,14 @@ class LogoDialog(QDialog):
                 QMessageBox.warning(self, "保存できません", "PNG の保存に失敗しました")
 
 
+def _open_dialog(window) -> None:
+    """ダイアログを開く。core の読み込み失敗などは無言にせず理由を知らせる。"""
+    try:
+        LogoDialog(window).exec()
+    except Exception as e:  # noqa: BLE001  起動失敗を利用者に伝える
+        QMessageBox.warning(window, "ロゴを作れません", str(e))
+
+
 class LogoExtension:
     name = "logo-designer"
 
@@ -179,7 +196,7 @@ class LogoExtension:
         menu = QMenu(MENU, window)
         act = QAction("ロゴを作る…", window)
         act.setToolTip("ブランド名と形・色からロゴを作り、SVG / PNG で保存します")
-        act.triggered.connect(lambda _=False: LogoDialog(window).exec())
+        act.triggered.connect(lambda _=False: _open_dialog(window))
         menu.addAction(act)
         window.menuBar().addMenu(menu)
         window.logo_designer_menu = menu   # 窓に参照を持たせる（メニューが消えないように）

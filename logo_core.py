@@ -21,6 +21,9 @@ SHAPES = ("circle", "rounded-square", "hexagon", "shield", "triangle", "badge")
 STYLES = ("monogram", "badge", "minimal", "geometric")
 LAYOUTS = ("icon-top", "icon-left", "icon-only", "text-only")
 
+# 既定値の単一の源。validate_spec はここの値を使う（リテラルで再記しない）。
+# JS 版（index.html）の DEFAULTS も同じ値に揃える。brand だけは必須項目で、
+# ここでは「未指定」を表す空文字列を置く（画面の初期表示名とは別）。
 DEFAULTS = {
     "format": FORMAT,
     "brand": "",
@@ -92,35 +95,35 @@ def validate_spec(data) -> dict:
     if _has_control_chars(brand):
         raise LogoError("brand に制御文字などの不正な文字を含めることはできません")
 
-    tagline = _require_str(data, "tagline", "")
+    tagline = _require_str(data, "tagline", DEFAULTS["tagline"])
     if len(tagline) > 60:
         raise LogoError("tagline は 60 文字以内である必要があります")
     if _has_control_chars(tagline):
         raise LogoError("tagline に制御文字などの不正な文字を含めることはできません")
 
-    shape = _require_str(data, "shape", "circle")
+    shape = _require_str(data, "shape", DEFAULTS["shape"])
     if shape not in SHAPES:
         raise LogoError(f"shape が不明です: {shape!r}")
 
-    style = _require_str(data, "style", "monogram")
+    style = _require_str(data, "style", DEFAULTS["style"])
     if style not in STYLES:
         raise LogoError(f"style が不明です: {style!r}")
 
-    layout = _require_str(data, "layout", "icon-top")
+    layout = _require_str(data, "layout", DEFAULTS["layout"])
     if layout not in LAYOUTS:
         raise LogoError(f"layout が不明です: {layout!r}")
 
-    primary = _validate_hex(data.get("primary", "#2563eb"), "primary")
-    accent = _validate_hex(data.get("accent", "#f59e0b"), "accent")
-    text_color = _validate_hex(data.get("text_color", "#111827"), "text_color")
+    primary = _validate_hex(data.get("primary", DEFAULTS["primary"]), "primary")
+    accent = _validate_hex(data.get("accent", DEFAULTS["accent"]), "accent")
+    text_color = _validate_hex(data.get("text_color", DEFAULTS["text_color"]), "text_color")
 
-    background = data.get("background", "#ffffff")
+    background = data.get("background", DEFAULTS["background"])
     if isinstance(background, str) and background.lower() == "transparent":
         background = "transparent"
     else:
         background = _validate_hex(background, "background")
 
-    size = data.get("size", 512)
+    size = data.get("size", DEFAULTS["size"])
     # bool は int のサブクラスなので先に弾く。float の NaN / inf も弾く。
     if isinstance(size, bool) or not isinstance(size, int):
         raise LogoError("size は整数である必要があります")
@@ -145,7 +148,8 @@ def validate_spec(data) -> dict:
 def initials(brand: str) -> str:
     """ブランド名から 1〜2 文字のイニシャルを返す。
 
-    複数語の場合は最初の 2 語の頭文字、1 語の場合は先頭 2 文字。
+    複数語の場合は最初の 2 語の頭文字、1 語の場合はキャメルケースの切れ目があれば
+    先頭と切れ目の大文字（AtelIer → AI）、無ければ先頭 2 文字。
     日本語など ASCII 英字で始まらない場合は先頭 1 文字をそのまま返す。
     """
     if not isinstance(brand, str) or not brand.strip():
@@ -163,6 +167,14 @@ def initials(brand: str) -> str:
                     letters.append(ch.upper())
                     break
     else:
+        # 1 語の中の大文字（小文字のあとに来る大文字、キャメルケースの切れ目）は語の頭として扱う。
+        # 「AtelIer」は A と I を差し色にする製品名で、先頭 2 文字の「AT」では名前の形が消えるため。
+        # 全部大文字（IBM）や切れ目の無い語は、今まで通り先頭 2 文字にする。
+        # （AtelIer 同梱版だけにあった処理を本体へ取り込んだ。JS 版も同じ規則）
+        alpha = [ch for ch in words[0] if ch.isascii() and ch.isalpha()]
+        for prev, ch in zip(alpha, alpha[1:]):
+            if prev.islower() and ch.isupper():
+                return alpha[0].upper() + ch
         for ch in words[0]:
             if ch.isascii() and ch.isalpha():
                 letters.append(ch.upper())
@@ -186,8 +198,14 @@ def _fit_attrs(text: str, font_size: float, max_width: float) -> str:
 
 
 def _num(value: float) -> str:
-    """SVG 用の数値を短く整形する（整数は整数のまま）。"""
-    rounded = round(float(value), 2)
+    """SVG 用の数値を短く整形する（整数は整数のまま）。
+
+    丸めは JS 版（index.html の num、Math.round）と同じ 0.5 切り上げにする。
+    Python の round は銀行丸めのため、0.125 や 5.805 などで JS と食い違い、
+    同じ仕様でもサーバー版とブラウザ版で SVG が 0.01 ずれた。
+    対象の値はすべて 0 以上なので、floor(v * 100 + 0.5) が Math.round と一致する。
+    """
+    rounded = math.floor(float(value) * 100 + 0.5) / 100
     if rounded == int(rounded):
         return str(int(rounded))
     return f"{rounded:.2f}".rstrip("0").rstrip(".")
@@ -249,10 +267,12 @@ def _shape_elements(shape: str, cx: float, cy: float, r: float,
     if shape == "shield":
         return [f'<path d="{_shield_path(cx, cy, r)}" {attrs()}/>']
     if shape == "badge":
-        # 二重円：外円が本体、内円がアクセントの輪
+        # 二重円：外円が本体、内円が輪。geometric では外円の塗りが accent と
+        # 同色になるため、内円は primary にしないと輪が見えなくなる。
+        inner_color = primary if style == "geometric" else accent
         inner_sw = r * 0.05
         inner = (f'<circle cx="{_num(cx)}" cy="{_num(cy)}" r="{_num(r * 0.78)}" '
-                 f'fill="none" stroke="{accent}" stroke-width="{_num(inner_sw)}"/>')
+                 f'fill="none" stroke="{inner_color}" stroke-width="{_num(inner_sw)}"/>')
         return [f'<circle cx="{_num(cx)}" cy="{_num(cy)}" r="{_num(r)}" {attrs()}/>',
                 inner]
     raise LogoError(f"shape が不明です: {shape!r}")

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -38,7 +39,12 @@ class Handler(SimpleHTTPRequestHandler):
         return super().send_head()
 
     def log_message(self, format, *args):  # noqa: A002 - 標準のシグネチャ
-        pass
+        # 通常のアクセスは静かにし、エラー応答（4xx / 5xx）だけ標準エラーへ残す。
+        # 全部消すと障害時にサーバー側から何も追えなくなるため。
+        code = next((a for a in args if isinstance(a, str) and a[:1] in ("4", "5")
+                     and len(a) == 3 and a.isdigit()), None)
+        if code is not None:
+            sys.stderr.write("%s - %s\n" % (self.address_string(), format % args))
 
     def _send_json(self, status: int, payload: dict) -> None:
         # エラー文に単独サロゲート等が混ざっても応答自体が落ちないようにする

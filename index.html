@@ -140,11 +140,77 @@
 // 幾何学の計算は Python 版と同じ式を使っている。
 const FORMAT = "logodesigner.logo.v1";
 const STORAGE_KEY = "logodesigner.v1";
+const SHAPES = ["circle", "rounded-square", "hexagon", "shield", "triangle", "badge"];
+const STYLES = ["monogram", "badge", "minimal", "geometric"];
+const LAYOUTS = ["icon-top", "icon-left", "icon-only", "text-only"];
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+// 既定値は Python 版（logo_core.py の DEFAULTS）と同じ値に揃える。
+// brand は必須項目で、ここでは「未指定」を表す空文字列（画面の初期表示名とは別）。
 const DEFAULTS = {
-  format: FORMAT, brand: "Maguro", tagline: "", shape: "circle",
+  format: FORMAT, brand: "", tagline: "", shape: "circle",
   style: "monogram", primary: "#2563eb", accent: "#f59e0b",
   text_color: "#111827", background: "#ffffff", layout: "icon-top", size: 512
 };
+
+// logo_core.py の _has_control_chars と同じ: C0/DEL 制御文字、U+FFFE/U+FFFF、
+// 単独サロゲートを不正な文字として弾く。
+function hasBadChars(s) {
+  const str = String(s);
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    if (c < 0x20 || c === 0x7F || c === 0xFFFE || c === 0xFFFF) return true;
+    if (c >= 0xD800 && c <= 0xDBFF) {
+      const next = str.charCodeAt(i + 1);
+      if (!(next >= 0xDC00 && next <= 0xDFFF)) return true;
+      i++;
+    } else if (c >= 0xDC00 && c <= 0xDFFF) return true;
+  }
+  return false;
+}
+// logo_core.py の validate_spec と同じ検証。不正なら理由の文字列、正しければ null。
+function validateSpec(spec) {
+  if (!spec || typeof spec !== "object") return "仕様はオブジェクトである必要があります";
+  if (spec.format !== undefined && spec.format !== FORMAT) return "format は " + FORMAT + " である必要があります";
+  if (typeof spec.brand !== "string" || !spec.brand.trim()) return "brand は必須です（空にできません）";
+  if (cpLen(spec.brand.trim()) > 30) return "brand は 30 文字以内である必要があります";
+  if (hasBadChars(spec.brand)) return "brand に制御文字などの不正な文字を含めることはできません";
+  if (typeof spec.tagline !== "string") return "tagline は文字列である必要があります";
+  if (cpLen(spec.tagline) > 60) return "tagline は 60 文字以内である必要があります";
+  if (hasBadChars(spec.tagline)) return "tagline に制御文字などの不正な文字を含めることはできません";
+  if (!SHAPES.includes(spec.shape)) return "shape が不明です: " + spec.shape;
+  if (!STYLES.includes(spec.style)) return "style が不明です: " + spec.style;
+  if (!LAYOUTS.includes(spec.layout)) return "layout が不明です: " + spec.layout;
+  for (const key of ["primary", "accent", "text_color"]) {
+    if (typeof spec[key] !== "string" || !HEX_RE.test(spec[key])) return key + " は #RRGGBB 形式である必要があります";
+  }
+  if (!(spec.background === "transparent" ||
+        (typeof spec.background === "string" && HEX_RE.test(spec.background)))) {
+    return "background は #RRGGBB 形式か transparent である必要があります";
+  }
+  if (!Number.isInteger(spec.size)) return "size は整数である必要があります";
+  if (spec.size < 128 || spec.size > 2048) return "size は 128 から 2048 の範囲である必要があります";
+  return null;
+}
+// サーバーへ SVG を作らせる。結果は3通り:
+// {kind:"ok", blob} サーバーが作った / {kind:"server-error", message} サーバーが
+// 検証などで弾いた（この場合はブラウザ内生成へ切り替えない）/
+// {kind:"unreachable"} 接続できなかった（この場合だけブラウザ内生成で保存する）。
+async function fetchServerSvg(spec) {
+  let res;
+  try {
+    res = await fetch("/api/logo?format=svg", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(spec)
+    });
+  } catch (e) {
+    return { kind: "unreachable" };
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    return { kind: "server-error", message: err.error || ("サーバーエラー: " + res.status) };
+  }
+  return { kind: "ok", blob: await res.blob() };
+}
 
 // 文字数は Python 版（len）のコードポイント数に合わせる。String.length や
 // input の maxlength は UTF-16 単位で数え、絵文字で食い違うため使わない。
@@ -176,6 +242,13 @@ function initials(brand) {
       if (m) letters.push(m[0].toUpperCase());
     }
   } else {
+    // Python 版と同じキャメルケース処理: 小文字のあとの大文字は語の頭として扱う。
+    const alpha = [...words[0]].filter(ch => /[A-Za-z]/.test(ch));
+    for (let i = 1; i < alpha.length; i++) {
+      if (/[a-z]/.test(alpha[i - 1]) && /[A-Z]/.test(alpha[i])) {
+        return alpha[0].toUpperCase() + alpha[i];
+      }
+    }
     for (const ch of words[0]) {
       if (/[A-Za-z]/.test(ch)) letters.push(ch.toUpperCase());
       if (letters.length >= 2) break;
@@ -210,7 +283,8 @@ function shapeElements(shape, cx, cy, r, style, primary, accent) {
   if (style === "monogram") { fill = primary; stroke = "none"; sw = 0; }
   else if (style === "badge") { fill = primary; stroke = accent; sw = r * 0.08; }
   else if (style === "minimal") { fill = "none"; stroke = primary; sw = r * 0.08; }
-  else { fill = accent; stroke = "none"; sw = 0; }
+  else if (style === "geometric") { fill = accent; stroke = "none"; sw = 0; }
+  else throw new Error("style が不明です: " + style);
   const attrs = stroke === "none"
     ? 'fill="' + fill + '"'
     : 'fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + num(sw) + '"';
@@ -229,10 +303,12 @@ function shapeElements(shape, cx, cy, r, style, primary, accent) {
     return ['<path d="' + shieldPath(cx, cy, r) + '" ' + attrs + '/>'];
   }
   if (shape === "badge") {
+    // geometric では外円の塗りが accent と同色になるため、内円は primary にする。
+    const innerColor = style === "geometric" ? primary : accent;
     return [
       '<circle cx="' + num(cx) + '" cy="' + num(cy) + '" r="' + num(r) + '" ' + attrs + '/>',
       '<circle cx="' + num(cx) + '" cy="' + num(cy) + '" r="' + num(r * 0.78) +
-        '" fill="none" stroke="' + accent + '" stroke-width="' + num(r * 0.05) + '"/>'
+        '" fill="none" stroke="' + innerColor + '" stroke-width="' + num(r * 0.05) + '"/>'
     ];
   }
   return [];
@@ -245,6 +321,9 @@ function initialsText(cx, cy, r, init, spec) {
     escapeXml(init) + '</text>';
 }
 function buildSvg(spec) {
+  // Python 版の build_svg と同じく、生成前に必ず検証する（不正な仕様は例外）。
+  const err = validateSpec(spec);
+  if (err) throw new Error(err);
   const size = spec.size;
   const brand = escapeXml(spec.brand);
   const tagline = escapeXml(spec.tagline);
@@ -321,17 +400,19 @@ function applySpec(spec) {
 }
 function update() {
   const spec = collectSpec();
-  if (!spec.brand) { setStatus("ブランド名を入力してください。"); return; }
-  if (cpLen(spec.brand) > 30) { setStatus("ブランド名は30文字以内にしてください。"); return; }
-  if (cpLen(spec.tagline) > 60) { setStatus("タグラインは60文字以内にしてください。"); return; }
-  if (!Number.isInteger(spec.size) || spec.size < 128 || spec.size > 2048) { setStatus("サイズは128から2048の整数にしてください。"); return; }
+  const err = validateSpec(spec);
+  if (err) { setStatus(err); return; }
   try {
     $("preview").innerHTML = buildSvg(spec);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(spec));
-    setStatus("プレビューを更新しました。");
   } catch (e) {
     setStatus("プレビューを作れませんでした: " + e.message);
+    return;
   }
+  // 設定の保存はプレビューとは分ける。保存に失敗してもプレビューは成功として扱う。
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(spec));
+  } catch (e) { /* 保存できない環境でもプレビューは使う */ }
+  setStatus("プレビューを更新しました。");
 }
 function download(blob, filename) {
   const a = document.createElement("a");
@@ -363,28 +444,29 @@ document.querySelectorAll("[data-preset]").forEach(btn => {
 
 $("saveSvg").addEventListener("click", async () => {
   const spec = collectSpec();
-  if (!spec.brand) { setStatus("ブランド名を入力してください。"); return; }
-  try {
-    const res = await fetch("/api/logo?format=svg", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(spec)
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || ("サーバーエラー: " + res.status));
-    }
-    download(await res.blob(), "logo.svg");
-    setStatus("SVG をサーバーから保存しました。");
-  } catch (e) {
-    // サーバーが動いていない場合は、ブラウザ内で作った SVG で保存する。
+  const err = validateSpec(spec);
+  if (err) { setStatus(err); return; }
+  const result = await fetchServerSvg(spec);
+  if (result.kind === "server-error") {
+    // サーバーが検証などで弾いた場合は、その理由をそのまま伝える。
+    // ブラウザ内生成への切り替えはしない（検証を迂回して保存しない）。
+    setStatus("サーバーがエラーを返しました: " + result.message);
+    return;
+  }
+  if (result.kind === "unreachable") {
+    // サーバーが動いていない場合だけ、ブラウザ内で作った SVG で保存する。
     download(new Blob([buildSvg(spec)], { type: "image/svg+xml" }), "logo.svg");
     setStatus("サーバーに接続できなかったため、ブラウザ内で作った SVG を保存しました。");
+    return;
   }
+  download(result.blob, "logo.svg");
+  setStatus("SVG をサーバーから保存しました。");
 });
 
 $("exportPng").addEventListener("click", () => {
   const spec = collectSpec();
-  if (!spec.brand) { setStatus("ブランド名を入力してください。"); return; }
+  const err = validateSpec(spec);
+  if (err) { setStatus(err); return; }
   const svg = buildSvg(spec);
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
   const img = new Image();
@@ -405,6 +487,8 @@ $("exportPng").addEventListener("click", () => {
 
 $("saveJson").addEventListener("click", () => {
   const spec = collectSpec();
+  const err = validateSpec(spec);
+  if (err) { setStatus(err); return; }
   download(new Blob([JSON.stringify(spec, null, 2)], { type: "application/json" }), "logo.json");
   setStatus("JSON を保存しました。");
 });
@@ -426,7 +510,8 @@ $("loadJson").addEventListener("change", async (e) => {
 
 $("copySvg").addEventListener("click", async () => {
   const spec = collectSpec();
-  if (!spec.brand) { setStatus("ブランド名を入力してください。"); return; }
+  const err = validateSpec(spec);
+  if (err) { setStatus(err); return; }
   try {
     await navigator.clipboard.writeText(buildSvg(spec));
     setStatus("SVG をコピーしました。");

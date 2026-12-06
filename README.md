@@ -67,8 +67,10 @@ curl -X POST "http://127.0.0.1:8767/api/logo?format=svg" \
 ## 検証
 
 ```bash
-python3 -m unittest -v test_logo_core.py
+python3 -m unittest discover -v
 ```
+
+版番号は `VERSION` が源で、`pyproject.toml` と CHANGELOG の最新見出しと一致させます（`test_version.py` で照合）。
 
 ## ファイル構成
 
@@ -76,5 +78,7 @@ python3 -m unittest -v test_logo_core.py
 - `server.py` — localhost 専用サーバー（`POST /api/logo?format=svg`）
 - `index.html` — 日本語のシングルページ UI（外部依存なし）
 - `test_logo_core.py` — `logo_core.py` のテスト
+- `test_regressions.py` / `test_index_html.py` / `test_server.py` / `test_version.py` / `test_extension.py` — 回帰・JS 版・サーバー・版番号・拡張のテスト
+- `VERSION` / `pyproject.toml` — 版番号（`VERSION` が源）
 - `docs/logo-core.md` — 仕様 `logodesigner.logo.v1` の詳細
 - `docs/integration.md` — 他の Designer リポジトリとの連携

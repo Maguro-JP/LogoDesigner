@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "logodesigner"
+version = "1.2.0"
+description = "ブランド名と形・色を選ぶだけの、シンプルなロゴ作成ツール"
+requires-python = ">=3.10"
+
+[tool.setuptools]
+py-modules = ["logo_core", "server"]
