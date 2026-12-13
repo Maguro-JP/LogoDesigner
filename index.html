@@ -209,7 +209,20 @@ async function fetchServerSvg(spec) {
     const err = await res.json().catch(() => ({}));
     return { kind: "server-error", message: err.error || ("サーバーエラー: " + res.status) };
   }
-  return { kind: "ok", blob: await res.blob() };
+  // HTTP 200 can still be a placeholder HTML page or incomplete SVG.
+  const invalid = { kind: "server-error", message: "有効な SVG を受信できませんでした。" };
+  if ((res.headers.get("Content-Type") || "").split(";", 1)[0].trim().toLowerCase()
+      !== "image/svg+xml") return invalid;
+  try {
+    const blob = await res.blob();
+    const doc = new DOMParser().parseFromString(await blob.text(), "image/svg+xml");
+    const root = doc.documentElement;
+    if (!root || root.localName !== "svg" || root.namespaceURI !== "http://www.w3.org/2000/svg"
+        || doc.getElementsByTagName("parsererror").length) return invalid;
+    return { kind: "ok", blob };
+  } catch (e) {
+    return invalid;
+  }
 }
 
 // 文字数は Python 版（len）のコードポイント数に合わせる。String.length や
