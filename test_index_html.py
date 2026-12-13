@@ -66,9 +66,16 @@ console.log("SVG:" + buildSvg(ref));
   globalThis.fetch = async () => { throw new TypeError("fetch failed"); };
   const rDown = await fetchServerSvg(good);
   if (rDown.kind !== "unreachable") { failures++; console.log("FAIL fetch down ->", JSON.stringify(rDown)); }
-  globalThis.fetch = async () => ({ ok: true, status: 200, blob: async () => "BLOB" });
-  const rOk = await fetchServerSvg(good);
-  if (rOk.kind !== "ok" || rOk.blob !== "BLOB") { failures++; console.log("FAIL fetch ok"); }
+  globalThis.fetch = async () => new Response("<html/>", {headers: {"Content-Type": "text/html"}});
+  const wrongType = await fetchServerSvg(good);
+  if (wrongType.kind !== "server-error") { failures++; console.log("FAIL fetch HTTP 200 non-SVG"); }
+  globalThis.fetch = async () => ({
+    ok: true, headers: new Headers({"Content-Type": "image/svg+xml"}),
+    blob: async () => { throw new Error("body read failed"); }
+  });
+  const readFailed = await fetchServerSvg(good);
+  if (readFailed.kind !== "server-error") { failures++; console.log("FAIL fetch body read"); }
+  // Real XML parsing and the download button are verified in test_browser_svg.py.
   console.log(failures === 0 ? "ALL OK" : ("FAILURES " + failures));
 })();
 """

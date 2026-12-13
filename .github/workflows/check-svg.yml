@@ -1,0 +1,26 @@
+name: SVG save checks
+on:
+  pull_request:
+    paths:
+      - index.html
+      - test_browser_svg.py
+      - test_index_html.py
+      - .github/workflows/check-svg.yml
+permissions:
+  contents: read
+jobs:
+  check-svg:
+    runs-on: ubuntu-latest
+    env:
+      CHROME_BIN: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: test -x "$CHROME_BIN" && python -m unittest -v test_browser_svg test_index_html test_server
