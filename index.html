@@ -171,8 +171,8 @@ function hasBadChars(s) {
 function validateSpec(spec) {
   if (!spec || typeof spec !== "object") return "仕様はオブジェクトである必要があります";
   if (spec.format !== undefined && spec.format !== FORMAT) return "format は " + FORMAT + " である必要があります";
-  if (typeof spec.brand !== "string" || !spec.brand.trim()) return "brand は必須です（空にできません）";
-  if (cpLen(spec.brand.trim()) > 30) return "brand は 30 文字以内である必要があります";
+  if (typeof spec.brand !== "string" || !trimBrand(spec.brand)) return "brand は必須です（空にできません）";
+  if (cpLen(trimBrand(spec.brand)) > 30) return "brand は 30 文字以内である必要があります";
   if (hasBadChars(spec.brand)) return "brand に制御文字などの不正な文字を含めることはできません";
   if (typeof spec.tagline !== "string") return "tagline は文字列である必要があります";
   if (cpLen(spec.tagline) > 60) return "tagline は 60 文字以内である必要があります";
@@ -230,8 +230,12 @@ function num(v) {
   const r = Math.round(v * 100) / 100;
   return Number.isInteger(r) ? String(r) : String(r);
 }
+// Python の strip()/split() と同じ Unicode 空白（許可されたブランド文字の範囲）。
+function trimBrand(brand) {
+  return brand.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+}
 function initials(brand) {
-  const words = String(brand).trim().split(/\s+/);
+  const words = trimBrand(String(brand)).split(/\p{White_Space}+/u);
   if (!words.length || !words[0]) return "";
   const first = [...words[0]][0];
   if (!/[A-Za-z]/.test(first)) return first;
@@ -372,7 +376,7 @@ function setStatus(msg) { statusEl.textContent = msg; }
 function collectSpec() {
   return {
     format: FORMAT,
-    brand: $("brand").value.trim(),
+    brand: trimBrand($("brand").value),
     tagline: $("tagline").value,
     shape: $("shape").value,
     style: $("style").value,
