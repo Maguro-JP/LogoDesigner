@@ -410,7 +410,7 @@ function update() {
   }
   // 設定の保存はプレビューとは分ける。保存に失敗してもプレビューは成功として扱う。
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(spec));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...spec, background_color_input: $("background").value }));
   } catch (e) { /* 保存できない環境でもプレビューは使う */ }
   setStatus("プレビューを更新しました。");
 }
@@ -530,9 +530,17 @@ $("transparentBg").addEventListener("change", () => {
 // 保存済みの設定があれば復元する（FashionDesigner と同じ localStorage 方式）。
 try {
   const saved = localStorage.getItem(STORAGE_KEY);
-  if (saved) applySpec(Object.assign({}, DEFAULTS, JSON.parse(saved)));
+  if (saved) {
+    const cached = JSON.parse(saved);
+    const spec = Object.assign({}, DEFAULTS, cached);
+    applySpec(spec);
+    if (spec.background === "transparent" && /^#[0-9a-f]{6}$/i.test(cached?.background_color_input || "")) {
+      $("background").value = cached.background_color_input;
+    }
+  }
 } catch (e) { /* 保存データが壊れていても既定値で起動する */ }
 update();
 </script>
 </body>
 </html>
+
