@@ -15,13 +15,23 @@
 
 ## AtelIer の拡張として使う
 
-AtelIer の拡張としても使えます。**この拡張は AtelIer 本体に同梱されています**（`atelier/bundled/` に核まで入った自己完結パッケージとして入り、AtelIer を起動するだけでメニューが出ます。同梱版が正で、このリポジトリの拡張と中身は同じです）。単体で入れ直す場合は、PowerShell で次を実行すると、拡張の置き場（`C:\ProgramData\AtelIer\extensions\LogoDesigner\`）へ入ります。
+AtelIer の拡張としても使えます。AtelIer は道具だけを持ち、この拡張は同梱していません。AtelIer の「ヘルプ」→「拡張（各 Designer）」から入れるか、PowerShell で次を実行すると、拡張の置き場（`C:\ProgramData\AtelIer\extensions\LogoDesigner\`）へ入ります。
 
 ```powershell
 .\atelier_extension\install.ps1
 ```
 
 AtelIer を起動すると「ロゴデザイン」のメニューが出て、ロゴを作るダイアログでプレビューを見ながら SVG / PNG で保存できます。
+
+### 開発の分担
+
+ロゴ・マーク・スタンプを作って書き出す部品（`atelier_extension/logo_designer/atelier_parts/logo_maker.py`）は、このリポジトリだけで育てます。AtelIer は起動のときに、入っている拡張の部品を読んで使います。
+部品を変えたら、同じ置き場の `__init__.py` の `REVISION` を 1 つ上げ、AtelIer と合わせた試験を流します。
+
+```bash
+cd <AtelIer の置き場>
+ATELIER_LOGO_DIR=<ここ>/atelier_extension/logo_designer/atelier_parts PYTHONPATH=.:<ここ>/tests/atelier_parts python3 -m unittest test_logo
+```
 
 ## 起動方法
 

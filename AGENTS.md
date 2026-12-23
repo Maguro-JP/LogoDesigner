@@ -32,3 +32,8 @@
 - 履歴を書き換えない。force-push をしない。
 - コミットは焦点を絞る。1 コミット 1 つの意味のある変更にする。
 - push する前にテストが通っていることを確認する。
+
+## AtelIer との分担
+
+- AtelIer は何でも描く道具だけを持つ。ロゴ・マーク・スタンプを作って書き出すの作り込みは、このリポジトリだけで、この分野に合った試験で育てる。AtelIer へ戻さない。
+- AtelIer が読む部品は `atelier_extension/logo_designer/atelier_parts/`。変えたら `REVISION` を 1 つ上げる。名前や返す物の形を変えるときは、AtelIer の `atelier/specialties.py` の `api` と一緒に上げる。
