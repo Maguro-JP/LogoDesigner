@@ -8,6 +8,7 @@ extension.json と一緒に置かれ、本体の窓に「ロゴデザイン」�
 from __future__ import annotations
 
 import importlib.util
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -45,6 +46,29 @@ def load_core():
     if last_error is not None:
         raise ImportError(f"logo_core.py を読み込めませんでした: {last_error}") from last_error
     raise ImportError("logo_core.py が見つかりません")
+
+
+def _qt_logo_renderer(svg: str) -> QSvgRenderer:
+    """Fit the generated SVG's text in Qt, which does not apply textLength."""
+    raw = QSvgRenderer(svg.encode("utf-8"))
+    if not raw.isValid() or "textLength=" not in svg:
+        return raw
+    root = ET.fromstring(svg)
+    nodes = [n for n in root.iter("{http://www.w3.org/2000/svg}text") if "textLength" in n.attrib]
+    for i, node in enumerate(nodes):
+        node.set("id", f"logo-fit-{i}")
+    probe = QSvgRenderer(ET.tostring(root, encoding="utf-8"))
+    if not probe.isValid():
+        return raw
+    changed = False
+    for node in nodes:
+        width = probe.boundsOnElement(node.get("id")).width()
+        limit = float(node.get("textLength"))
+        if width > limit > 0:
+            x = float(node.get("x", "0"))
+            node.set("transform", f"translate({x} 0) scale({limit / width:.8f} 1) translate({-x} 0)")
+            changed = True
+    return QSvgRenderer(ET.tostring(root, encoding="utf-8")) if changed else raw
 
 
 class LogoDialog(QDialog):
@@ -134,7 +158,7 @@ class LogoDialog(QDialog):
             self.status.setText(str(e))
             self.preview.setPixmap(QPixmap())
             return
-        renderer = QSvgRenderer(svg.encode("utf-8"))
+        renderer = _qt_logo_renderer(svg)
         if not renderer.isValid():
             self.status.setText("プレビューを作れませんでした")
             self.preview.setPixmap(QPixmap())
@@ -181,7 +205,7 @@ class LogoDialog(QDialog):
         path, _ = QFileDialog.getSaveFileName(self, "PNGで保存", "logo.png", "PNG (*.png)")
         if path:
             try:
-                renderer = QSvgRenderer(svg.encode("utf-8"))
+                renderer = _qt_logo_renderer(svg)
                 img = QImage(size, size, QImage.Format_ARGB32)
                 img.fill(Qt.transparent)
                 p = QPainter(img)
