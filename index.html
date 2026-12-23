@@ -315,6 +315,13 @@ function shapeElements(shape, cx, cy, r, style, primary, accent) {
 }
 function initialsText(cx, cy, r, init, spec) {
   const fill = spec.style === "minimal" ? spec.primary : "#ffffff";
+  if (spec.shape === "triangle") {
+    // 三角の中心では文字の上の端が三角からはみ出すので、幅の広い下の方へ置く（logo_core.py の _triangle_initials_text と同じ式）。
+    const size = cpLen(init) === 1 ? r * 0.75 : r * 0.5;
+    return '<text x="' + num(cx) + '" y="' + num(cy + r * 0.62) + '" text-anchor="middle" ' +
+      'font-family="system-ui, sans-serif" font-size="' + num(size) + '" font-weight="700" fill="' + fill + '">' +
+      escapeXml(init) + '</text>';
+  }
   const fs = cpLen(init) === 1 ? r * 0.9 : r * 0.7;
   return '<text x="' + num(cx) + '" y="' + num(cy) + '" text-anchor="middle" dominant-baseline="central" ' +
     'font-family="system-ui, sans-serif" font-size="' + num(fs) + '" font-weight="700" fill="' + fill + '">' +
@@ -359,7 +366,9 @@ function buildSvg(spec) {
     if (spec.layout === "icon-top") { cx = size / 2; cy = size * 0.28; r = size * 0.22; }
     else if (spec.layout === "icon-left") { cx = size * 0.22; cy = size / 2; r = size * 0.18; }
     else { cx = size / 2; cy = size / 2; r = size * 0.32; }
-    parts.push('<circle cx="' + num(cx + r * 0.55) + '" cy="' + num(cy - r * 0.55) + '" r="' + num(r * 0.16) + '" fill="' + spec.primary + '"/>');
+    // 三角の右上は図形の外になるので、丸は頂点の下の空いた所へ置く。
+    const dot = spec.shape === "triangle" ? [cx, cy - r * 0.35, r * 0.12] : [cx + r * 0.55, cy - r * 0.55, r * 0.16];
+    parts.push('<circle cx="' + num(dot[0]) + '" cy="' + num(dot[1]) + '" r="' + num(dot[2]) + '" fill="' + spec.primary + '"/>');
   }
   parts.push("</svg>");
   return parts.join("");

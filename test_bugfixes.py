@@ -188,6 +188,19 @@ def _install_fake_qt(save_result=True):
 
 
 class TestExtensionSaveFailure(unittest.TestCase):
+    def setUp(self):
+        # 偽の Qt と、それで読んだ拡張を残さない。残すと、あとの試験が本物の窓に偽の部品を渡して落ちる
+        def ours():
+            return {k: v for k, v in sys.modules.items() if k.split(".")[0] in ("PySide6", "logo_designer")}
+        before, path = ours(), list(sys.path)
+
+        def restore():
+            for name in ours():
+                del sys.modules[name]
+            sys.modules.update(before)
+            sys.path[:] = path
+        self.addCleanup(restore)
+
     def _load_dialog_class(self, save_result=True):
         widgets = _install_fake_qt(save_result=save_result)
         sys.path.insert(0, str(ROOT / "atelier_extension"))
@@ -372,7 +385,7 @@ class TestJsParity(unittest.TestCase):
         self.assertIn("更新しました", self.out["emoji16_status"],
                       f"絵文字16個が JS で拒否されている: {self.out['emoji16_status']}")
         self.assertTrue(self.out["emoji16_preview_has_svg"])
-        self.assertIn("30文字以内", self.out["emoji31_status"],
+        self.assertIn("30 文字以内", self.out["emoji31_status"],
                       f"絵文字31個が JS で通ってしまう: {self.out['emoji31_status']}")
 
     def test_js_emoji_initials_not_lone_surrogate(self):
