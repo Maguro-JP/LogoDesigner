@@ -380,9 +380,10 @@ def _initials_text(cx: float, cy: float, r: float, init: str, spec: dict) -> str
     if spec["shape"] == "triangle":
         return _triangle_initials_text(cx, cy, r, init, fill)
     font_size = r * 0.9 if len(init) == 1 else r * 0.7
+    # dominant-baseline は描く道具によって効かない（Qt の SVG は無視し、字が上へずれた）ので、ベースラインの位置で中央に置く
     return (
-        f'<text x="{_num(cx)}" y="{_num(cy)}" text-anchor="middle" '
-        f'dominant-baseline="central" font-family="system-ui, sans-serif" '
+        f'<text x="{_num(cx)}" y="{_num(cy + font_size * 0.36)}" text-anchor="middle" '
+        f'font-family="system-ui, sans-serif" '
         f'font-size="{_num(font_size)}" font-weight="700" fill="{fill}">{init}</text>'
     )
 

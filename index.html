@@ -323,7 +323,8 @@ function initialsText(cx, cy, r, init, spec) {
       escapeXml(init) + '</text>';
   }
   const fs = cpLen(init) === 1 ? r * 0.9 : r * 0.7;
-  return '<text x="' + num(cx) + '" y="' + num(cy) + '" text-anchor="middle" dominant-baseline="central" ' +
+  // dominant-baseline は描く道具によって効かないので、ベースラインの位置で中央に置く（logo_core.py と同じ）
+  return '<text x="' + num(cx) + '" y="' + num(cy + fs * 0.36) + '" text-anchor="middle" ' +
     'font-family="system-ui, sans-serif" font-size="' + num(fs) + '" font-weight="700" fill="' + fill + '">' +
     escapeXml(init) + '</text>';
 }

@@ -174,11 +174,23 @@ def _install_fake_qt(save_result=True):
         def fill(self, *a): pass
         def save(self, path, fmt): return save_result
 
+    class QSaveFile:
+        """書く相手の代わり。フォルダーが無ければ開けない。中身は書かない"""
+        def __init__(self, path): self.path = Path(path)
+        def setDirectWriteFallback(self, on): pass
+        def open(self, mode): return self.path.parent.is_dir()
+        def write(self, data): return len(data)
+        def errorString(self): return "書けません"
+        def cancelWriting(self): pass
+        def commit(self): return True
+
     core.Qt = Qt
+    core.QSaveFile = QSaveFile
+    core.QIODevice = Dummy()
     gui.QAction = Dummy; gui.QImage = QImage; gui.QPainter = Dummy; gui.QPixmap = Dummy
     svg.QSvgRenderer = Dummy
     for name in ["QComboBox", "QDialog", "QFormLayout", "QHBoxLayout", "QLabel",
-                 "QLineEdit", "QMenu", "QPushButton", "QSpinBox", "QVBoxLayout"]:
+                 "QLineEdit", "QMenu", "QPushButton", "QSizePolicy", "QSpinBox", "QVBoxLayout"]:
         setattr(widgets, name, Dummy)
     widgets.QFileDialog = Dummy
     widgets.QMessageBox = Dummy
