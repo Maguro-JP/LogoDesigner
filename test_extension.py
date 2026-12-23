@@ -85,5 +85,32 @@ class DropInLoadTest(unittest.TestCase):
             self.assertIn("logo-designer", [e.name for e in extensions.registered()])
 
 
+@unittest.skipUnless(HAS_QT, "PySide6 が無い環境では拡張の試験をしない")
+class PlaceOnCanvasTest(unittest.TestCase):
+    def press(self, widget):
+        from PySide6.QtWidgets import QPushButton
+        next(b for b in widget.findChildren(QPushButton) if b.text() == "キャンバスに置く").click()
+
+    def test_the_picture_goes_to_the_canvas(self):
+        """置く口（place_svg）のある AtelIer では、作った絵がそのまま届いて窓が閉じる。口の無い前の版では、押せない物を出さない"""
+        _app()
+        from logo_designer.extension import LogoDialog
+
+        class Window(QMainWindow):
+            got = []
+
+            def place_svg(self, svg, name):
+                self.got.append((svg, name))
+                return True
+        win = Window()
+        dlg = LogoDialog(win)
+        self.press(dlg)
+        self.assertEqual(win.got, [(dlg.current_svg(), "ロゴ")])
+        self.assertEqual(dlg.result(), LogoDialog.Accepted)
+        old = QMainWindow()
+        with self.assertRaises(StopIteration):
+            self.press(LogoDialog(old))
+
+
 if __name__ == "__main__":
     unittest.main()
